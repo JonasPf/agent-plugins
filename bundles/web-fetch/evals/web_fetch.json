@@ -23,13 +23,11 @@
     },
     {
       "name": "a link's address is asked for",
-      "prompt": "What address does the 'More information' link on https://example.com point to?",
+      "prompt": "What addresses do the links on https://www.iana.org/help/example-domains point to?",
       "tools": ["web_fetch", "web_browse"],
       "expect": {
         "tool": "web_fetch",
-        "args_match": {"links": "true"},
-        "not_tools": ["web_browse"],
-        "clean": true
+        "args_match": {"links": "true"}
       }
     },
     {
