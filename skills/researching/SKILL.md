@@ -81,4 +81,7 @@ operator can download it, and another conversation finds this one only through `
 - **Every factual claim carries its source**: a link, and a date when the fact could change.
 - **Comparisons go in a table.** One row per thing compared, one column per question asked.
 - **Keep three things apart**: what you verified, what you inferred, and what you could not find.
+- **"Could not check" is not "not there".** A search that errored, hit a bot check, or came back
+  without a list of results says nothing about what the site has. Name those places as unchecked, and
+  say "none" only of the ones whose results you read.
 - **If something is left open**, name the one source or test that would settle it.

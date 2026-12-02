@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -29,7 +30,8 @@ import (
 )
 
 type args struct {
-	URL string `json:"url"`
+	URL   string `json:"url"`
+	Links bool   `json:"links"`
 }
 
 const (
@@ -59,6 +61,21 @@ const afterFailure = "\n\n[web_fetch] A browser may still reach it: the page may
 	"same URL. If that fails too, this page is out of reach — look for the information " +
 	"elsewhere rather than fetching this URL again."
 
+// nothingThere is appended instead where a browser would be told the same: no
+// such name, or no page at the address. What is left is to find the right one,
+// and a made-up one rarely is.
+const nothingThere = "\n\n[web_fetch] There is nothing at this address, and a browser would " +
+	"be told the same. Do not guess another: find the right one by searching, or fetch a page " +
+	"that links to it with links set to true."
+
+func advice(err error) string {
+	var dns *net.DNSError
+	if errors.As(err, &dns) && dns.IsNotFound {
+		return nothingThere
+	}
+	return afterFailure
+}
+
 func webFetch(ctx context.Context, raw json.RawMessage) (string, error) {
 	var a args
 	if err := serve.Args(raw, &a); err != nil {
@@ -79,7 +96,7 @@ func webFetch(ctx context.Context, raw json.RawMessage) (string, error) {
 	client := &http.Client{Timeout: wait}
 	resp, err := client.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("%s%s", err, afterFailure)
+		return "", fmt.Errorf("%s%s", err, advice(err))
 	}
 	defer resp.Body.Close()
 
@@ -91,12 +108,20 @@ func webFetch(ctx context.Context, raw json.RawMessage) (string, error) {
 	// a 500 page both carry text worth reading, and hiding the code behind them
 	// would leave a caller unable to tell a missing page from an empty one.
 	if resp.StatusCode >= 400 {
+		next := afterFailure
+		if resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusGone {
+			next = nothingThere
+		}
 		return "", fmt.Errorf("%s returned %s. The body it sent:\n\n%s%s",
-			url, resp.Status, truncate(bodyText(resp, string(b)), 2000), afterFailure)
+			url, resp.Status, truncate(bodyText(resp, string(b)), 2000), next)
 	}
 
 	body := string(b)
 	out := bodyText(resp, body)
+	if a.Links && isDocument(resp) {
+		// Resolved against where the redirects ended, as a browser would.
+		out = web.ToTextWithLinks(body, resp.Request.URL)
+	}
 	// Only a document can be waiting on scripts; a JSON body is the answer.
 	if isDocument(resp) && NeedsScripts(body, out) {
 		out += tryBrowse
