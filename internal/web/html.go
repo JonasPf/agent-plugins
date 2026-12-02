@@ -2,6 +2,7 @@ package web
 
 import (
 	"html"
+	"net/url"
 	"regexp"
 	"strings"
 )
@@ -61,4 +62,37 @@ func ToText(dom string) string {
 		lines[i] = strings.TrimSpace(inlineWS.ReplaceAllString(line, " "))
 	}
 	return strings.TrimSpace(newlines.ReplaceAllString(strings.Join(lines, "\n"), "\n"))
+}
+
+var (
+	anchor = regexp.MustCompile(`(?is)(<a\s[^>]*>)(.*?)(</a\s*>)`)
+	href   = regexp.MustCompile(`(?is)\shref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>"']+))`)
+)
+
+// ToTextWithLinks is ToText with each link's address in brackets after its
+// text, resolved against base. A link within the page, or one that is a script,
+// leads nowhere a caller could fetch and is left as its text.
+//
+// It is asked for rather than the default: on a page of navigation the
+// addresses outweigh the words.
+func ToTextWithLinks(dom string, base *url.URL) string {
+	dom = drop.ReplaceAllString(dom, " ")
+	return ToText(anchor.ReplaceAllStringFunc(dom, func(a string) string {
+		parts := anchor.FindStringSubmatch(a)
+		m := href.FindStringSubmatch(parts[1])
+		if m == nil {
+			return a
+		}
+		to := strings.TrimSpace(html.UnescapeString(m[1] + m[2] + m[3]))
+		if to == "" || strings.HasPrefix(to, "#") || strings.HasPrefix(strings.ToLower(to), "javascript:") {
+			return a
+		}
+		ref, err := url.Parse(to)
+		if err != nil {
+			return a
+		}
+		// Escaped again, because ToText unescapes the whole page and would read
+		// a query's "&copy=" as a sign.
+		return parts[1] + parts[2] + " [" + html.EscapeString(base.ResolveReference(ref).String()) + "]" + parts[3]
+	}))
 }

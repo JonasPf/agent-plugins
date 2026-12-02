@@ -51,6 +51,24 @@ func lastLines(s string, n int) string {
 	return "…" + s[len(s)-n:]
 }
 
+// desktopNoise is what a headless browser says about the desktop and the
+// privileges it runs without. None of it is why a page did not load.
+var desktopNoise = regexp.MustCompile(`:ERROR:(?:dbus/|\S*zygote_host_impl_linux\.cc)`)
+
+// said is the end of what the browser wrote to its error output, noise left out.
+func said(stderr string, n int) string {
+	var kept []string
+	for _, line := range strings.Split(stderr, "\n") {
+		if line = strings.TrimSpace(line); line != "" && !desktopNoise.MatchString(line) {
+			kept = append(kept, line)
+		}
+	}
+	if len(kept) == 0 {
+		return "it gave no reason"
+	}
+	return lastLines(strings.Join(kept, "\n"), n)
+}
+
 // chromeVersion is the four-part version in a browser's --version banner.
 var chromeVersion = regexp.MustCompile(`\b(\d+)\.\d+\.\d+\.\d+\b`)
 
@@ -140,18 +158,11 @@ func Render(url string, seconds int) (string, error) {
 		// Whatever the browser said before it hung is the only evidence there
 		// is; a bare timeout leaves nothing to act on.
 		return "", fmt.Errorf("%s did not finish loading within %ds: %s", url, seconds+20,
-			strings.TrimSpace(lastLines(errb.String(), 400)))
+			said(errb.String(), 400))
 	}
 	page := out.String()
 	if strings.TrimSpace(page) == "" {
-		return "", fmt.Errorf("%s rendered nothing (%s)", url, truncate(strings.TrimSpace(errb.String()), 200))
+		return "", fmt.Errorf("%s rendered nothing (%s)", url, said(errb.String(), 400))
 	}
 	return page, nil
-}
-
-func truncate(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	return s[:n]
 }

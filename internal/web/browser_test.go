@@ -33,3 +33,20 @@ func TestABannerWithNoVersionGivesNoUserAgent(t *testing.T) {
 		}
 	}
 }
+
+// A headless browser fills its error output with complaints about a desktop
+// that is not there. Quoted from the top, they were all an error ever showed.
+func TestABrowsersDesktopComplaintsAreLeftOutOfItsError(t *testing.T) {
+	const noise = "[20931:20962:1202/094121.775931:ERROR:dbus/bus.cc:405] Failed to connect to the bus: " +
+		"Failed to connect to socket /run/dbus/system_bus_socket: No such file or directory\n" +
+		"[24715:24715:1202/094611.619288:ERROR:dbus/object_proxy.cc:572] Failed to call method: x\n" +
+		"[24715:24755:1202/094611.810744:ERROR:content/browser/zygote_host/zygote_host_impl_linux.cc:312] " +
+		"Failed to adjust OOM score of renderer with pid 24839: Permission denied (13)\n"
+	const cause = "[1:2:ERROR:net/x.cc:1] handshake failed; net_error -202"
+	if got := said(noise+cause+"\n"+noise, 400); got != cause {
+		t.Errorf("said = %q, want %q", got, cause)
+	}
+	if got := said(noise, 400); got != "it gave no reason" {
+		t.Errorf("said of noise alone = %q", got)
+	}
+}

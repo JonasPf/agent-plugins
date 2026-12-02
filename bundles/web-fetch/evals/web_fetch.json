@@ -22,6 +22,17 @@
       }
     },
     {
+      "name": "a link's address is asked for",
+      "prompt": "What address does the 'More information' link on https://example.com point to?",
+      "tools": ["web_fetch", "web_browse"],
+      "expect": {
+        "tool": "web_fetch",
+        "args_match": {"links": "true"},
+        "not_tools": ["web_browse"],
+        "clean": true
+      }
+    },
+    {
       "name": "an unknown page starts cheap rather than in a browser",
       "prompt": "Have a look at https://example.com and tell me what it says.",
       "tools": ["web_fetch", "web_browse"],
