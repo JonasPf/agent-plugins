@@ -15,6 +15,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -26,6 +27,7 @@ import (
 	"time"
 
 	"github.com/JonasPf/agent-plugins/internal/serve"
+	"github.com/JonasPf/agent-plugins/internal/sniff"
 	"github.com/JonasPf/agent-plugins/internal/web"
 )
 
@@ -116,6 +118,15 @@ func webFetch(ctx context.Context, raw json.RawMessage) (string, error) {
 			url, resp.Status, truncate(bodyText(resp, string(b)), 2000), next)
 	}
 
+	if isProofOfWork(b) {
+		return "", fmt.Errorf("%s served a bot check (proof of work) instead of the page. Nothing "+
+			"here answers or evades one: find the information somewhere else, such as the site's "+
+			"public API if it has one, or ask the user to open the page.", url)
+	}
+	if kind := sniff.Binary(b); kind != "" && !isDocument(resp) {
+		return "", notText(url, kind, len(b))
+	}
+
 	body := string(b)
 	out := bodyText(resp, body)
 	if a.Links && isDocument(resp) {
@@ -127,6 +138,23 @@ func webFetch(ctx context.Context, raw json.RawMessage) (string, error) {
 		out += tryBrowse
 	}
 	return truncate(out, limit), nil
+}
+
+// isProofOfWork reports a bot check that makes the browser compute its way in.
+// It is served as a success, and its text asks for cookies, so unrecognised it
+// read as the page. The name is the one its script gives its own cookie probe.
+func isProofOfWork(b []byte) bool {
+	return bytes.Contains(b, []byte("__identity_pow_"))
+}
+
+// notText is the answer for a body that is not text: what it is, and how to
+// read it. A PDF returned as text is tens of thousands of characters of bytes.
+func notText(url, kind string, size int) error {
+	how := "save it to a file with bash (curl -L -o FILE URL) and work on it there"
+	if kind == "application/pdf" {
+		how = "save it with bash (curl -L -o page.pdf URL), then pdftotext -layout page.pdf -"
+	}
+	return fmt.Errorf("%s is %s (%d bytes), not text; %s", url, kind, size, how)
 }
 
 // bodyText flattens a document and leaves anything else exactly as it arrived:

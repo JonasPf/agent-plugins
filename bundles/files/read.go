@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/JonasPf/agent-plugins/internal/serve"
+	"github.com/JonasPf/agent-plugins/internal/sniff"
 	"github.com/JonasPf/agent-plugins/internal/workspace"
 )
 
@@ -65,6 +66,22 @@ func skillFile(path string) string {
 	return ""
 }
 
+// notText is the answer for a file that is not text: what it is, and what does
+// read it. Returned as text, its bytes were sent again with every later call of
+// the conversation.
+func notText(path, kind string, size int) error {
+	how := "use bash to inspect or convert it"
+	switch {
+	case strings.HasPrefix(kind, "image/"):
+		how = "to look at it, send it with call_model to a model that takes images"
+	case strings.HasPrefix(kind, "audio/"), strings.HasPrefix(kind, "video/"):
+		how = "send it with call_model to a model that takes it, or use bash to convert it"
+	case kind == "application/pdf":
+		how = "get its text with bash: pdftotext -layout FILE -"
+	}
+	return fmt.Errorf("%s is %s (%d bytes), not text; %s", path, kind, size, how)
+}
+
 // read returns the contents of a file in the working directory.
 func read(_ context.Context, raw json.RawMessage) (string, error) {
 	var a readArgs
@@ -83,6 +100,9 @@ func read(_ context.Context, raw json.RawMessage) (string, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
 		return "", err
+	}
+	if kind := sniff.Binary(b); kind != "" {
+		return "", notText(a.Path, kind, len(b))
 	}
 	return strings.Join(Window(strings.Split(string(b), "\n"), a.Offset, a.Limit), "\n"), nil
 }
