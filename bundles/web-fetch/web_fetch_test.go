@@ -22,6 +22,18 @@ func TestFetchingAsAHostCallsIt(t *testing.T) {
 		case "/shell":
 			w.Header().Set("Content-Type", "text/html")
 			w.Write([]byte(`<html><body><div id="root"></div><script src="app.js"></script></body></html>`))
+		case "/paper.pdf":
+			w.Header().Set("Content-Type", "application/pdf")
+			w.Write([]byte("%PDF-1.7\n1 0 obj <<>> endobj"))
+		case "/blob":
+			w.Header().Set("Content-Type", "application/octet-stream")
+			w.Write([]byte("ab\x00cd"))
+		case "/work":
+			// A proof-of-work check, served as a success.
+			w.Header().Set("Content-Type", "text/html")
+			w.WriteHeader(203)
+			w.Write([]byte(`<html><body><div id="cookie-required" hidden><h1>Cookies must be enabled</h1></div></body></html>` +
+				`<script>const name = "__identity_pow_cookie_check_" + id;</script>`))
 		case "/refused":
 			w.WriteHeader(403)
 		case "/shop/links":
@@ -74,6 +86,20 @@ func TestFetchingAsAHostCallsIt(t *testing.T) {
 	want := "A valve [" + srv.URL + "/shop/item?id=1&copy=2]\nElsewhere [https://example.com/x]\nTop\nRun"
 	if res := linked(`{"url":"` + srv.URL + `/shop/links","links":true}`); res.Error || res.Text != want {
 		t.Errorf("with links = %q, want %q", res.Text, want)
+	}
+	// Bytes that are not text cost a conversation tens of thousands of
+	// characters and tell it nothing.
+	if res := fetch(srv.URL + "/paper.pdf"); !res.Error || strings.Contains(res.Text, "endobj") ||
+		!strings.Contains(res.Text, "pdftotext") {
+		t.Errorf("a PDF = %+v, want what it is and how to read it", res)
+	}
+	if res := fetch(srv.URL + "/blob"); !res.Error || strings.Contains(res.Text, "ab\x00") ||
+		!strings.Contains(res.Text, "not text") {
+		t.Errorf("binary bytes = %+v", res)
+	}
+	if res := fetch(srv.URL + "/work"); !res.Error || !strings.Contains(res.Text, "bot check") ||
+		strings.Contains(res.Text, "Cookies must be enabled") || strings.Contains(res.Text, "web_browse") {
+		t.Errorf("a proof-of-work check = %+v, want it reported as a check", res)
 	}
 	if res := fetch(" "); !res.Error || res.Text != "url is required" {
 		t.Errorf("no url = %+v", res)

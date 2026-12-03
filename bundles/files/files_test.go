@@ -91,3 +91,38 @@ func TestReadingASkillsFileNamesTheCallThatReadsIt(t *testing.T) {
 		t.Errorf("on a host that names no skills, read = %+v, want only that it is outside", res)
 	}
 }
+
+// An image or a PDF read as text is tens of thousands of characters of bytes,
+// sent again with every later call, and shows the model nothing.
+func TestReadSaysWhatABinaryFileIsInsteadOfReturningIt(t *testing.T) {
+	dir := t.TempDir()
+	servetest.InDir(t, dir)
+	cs := servetest.Client(t, manifest, tools, runs)
+	for name, body := range map[string]string{
+		"page.png":  "\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR",
+		"paper.pdf": "%PDF-1.7\n1 0 obj <<>> endobj",
+		"blob.dat":  "ab\x00cd",
+		"talk.mp3":  "ID3\x04\x00\x00\x00\x00\x00\x00",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		res := servetest.Call(t, cs, "read", `{"path":"`+name+`"}`)
+		if !res.Error || !strings.Contains(res.Text, "not text") || strings.Contains(res.Text, body[len(body)-3:]) {
+			t.Errorf("%s = %+v", name, res)
+		}
+		if name == "page.png" && !strings.Contains(res.Text, "call_model") {
+			t.Errorf("an image = %+v, want how to look at it", res)
+		}
+		if name == "paper.pdf" && !strings.Contains(res.Text, "pdftotext") {
+			t.Errorf("a PDF = %+v, want how to read it", res)
+		}
+	}
+	// Text that merely is not UTF-8 is still text.
+	if err := os.WriteFile(filepath.Join(dir, "latin1.txt"), []byte("caf\xe9\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if res := servetest.Call(t, cs, "read", `{"path":"latin1.txt"}`); res.Error {
+		t.Errorf("Latin-1 text = %+v", res)
+	}
+}
