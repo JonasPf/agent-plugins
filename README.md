@@ -56,10 +56,15 @@ skills/<name>/SKILL.md             a skill, with its scripts, references and eva
 testenv/                           tests of the skills' scripts, and what installs their ffmpeg
 ```
 
+A bundle that has something to say of itself as a whole puts it in its
+manifest, under `_meta["io.github.jonaspf.agent-plugins"].instructions`: the
+server sends it as its MCP instructions.
+
 ## Working on it
 
 ```sh
 task check                 # format, vet, build, test: the gate before a commit
+task eval -- --runs 1      # touchstone.yaml: real agents use the bundles; costs money
 task pack BUNDLE=clock     # dist/clock-<version>-<os>-<arch>.mcpb for each platform
 ```
 

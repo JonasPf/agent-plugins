@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "voice-over",
   "display_name": "Voice-over",
-  "version": "0.0.12",
+  "version": "0.0.13",
   "description": "Puts a synthesized voice-over on a video. Not complete yet: it can look at a video, transcribe it, place a script, speak it onto the video, and show the operator a page to review it on, in a host that shows MCP Apps or as a link on this machine; see CONTRACT.md for what it will hold.",
   "author": {
     "name": "JonasPf",
@@ -91,6 +91,9 @@
     }
   },
   "_meta": {
+    "io.github.jonaspf.agent-plugins": {
+      "instructions": "Puts a synthesized voice-over on a video. voiceover_review is also the page where the operator writes or pastes a script themselves: it works with no script and no transcript yet. When they want to write, check or change a voice-over by hand, call it instead of building a page of your own."
+    },
     "io.github.jonaspf.agent": {
       "timeout_seconds": 1800,
       "reads": [
