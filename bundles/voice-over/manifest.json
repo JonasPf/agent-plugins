@@ -92,7 +92,7 @@
   },
   "_meta": {
     "io.github.jonaspf.agent-plugins": {
-      "instructions": "Puts a synthesized voice-over on a video. voiceover_review is also the page where the operator writes or pastes a script themselves: it works with no script and no transcript yet. When they want to write, check or change a voice-over by hand, call it instead of building a page of your own."
+      "instructions": "Puts a synthesized voice-over on a video. To learn a video's length, size or whether it has sound, or to see what is on screen, call voiceover_frames: it carries its own ffmpeg, so do not look for one in the shell or install one. voiceover_review is also the page where the operator writes or pastes a script themselves: it works with no script and no transcript yet. When they want to write, check or change a voice-over by hand, call it instead of building a page of your own."
     },
     "io.github.jonaspf.agent": {
       "timeout_seconds": 1800,

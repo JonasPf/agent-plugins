@@ -18,3 +18,14 @@ func TestTheInstructionsNameThePageForWritingAScript(t *testing.T) {
 		}
 	}
 }
+
+// A model with a shell looked for ffmpeg, installed one, and cut frames itself
+// rather than call the tool that does it with nothing to install.
+func TestTheInstructionsSayLookingAtAVideoNeedsNoFFmpeg(t *testing.T) {
+	got := servetest.Client(t, manifest, tools, runs, pages...).InitializeResult().Instructions
+	for _, want := range []string{"voiceover_frames", "length", "ffmpeg"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the server's instructions do not say %q:\n%s", want, got)
+		}
+	}
+}
