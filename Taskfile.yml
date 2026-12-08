@@ -57,6 +57,12 @@ tasks:
       - task: test
       - task: test:skills
 
+  # Real agents on real models, so it costs money and is not part of check.
+  # The keys come from fnox. See touchstone.yaml.
+  eval:
+    desc: Run the bundles' touchstone evals (costs money), e.g. task eval -- --runs 1
+    cmds: ['fnox exec -- touchstone run {{.CLI_ARGS}}']
+
   pack:skill:
     desc: Zip one skill, e.g. task pack:skill SKILL=researching VERSION=0.1.0
     requires: {vars: [SKILL, VERSION]}

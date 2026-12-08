@@ -1,0 +1,182 @@
+# Evals of every bundle on a real coding agent: `touchstone run`.
+# Needs OPENROUTER_API_KEY (rubrics, voice-over) and TAVILY_API_KEY
+# (web-search) in the environment. The servers are built from this checkout by
+# evals/Dockerfile.
+#
+# Claude Code has file, shell and web tools of its own, so for files, shell and
+# the web bundles the prompts name the bundle, as a user who wants it would.
+mcp:
+  - name: files
+    command: [/opt/mcp/files/server]
+  - name: shell
+    command: [/opt/mcp/shell/server]
+  - name: clock
+    command: [/opt/mcp/clock/server]
+  - name: web-fetch
+    command: [/opt/mcp/web-fetch/server]
+  - name: web-search
+    command: [/opt/mcp/web-search/server]
+    env: { TAVILY_API_KEY: "${TAVILY_API_KEY}" }
+  - name: web-browse
+    command: [/opt/mcp/web-browse/server]
+  - name: voice-over
+    command: [/opt/mcp/voice-over/server]
+    env: { VOICEOVER_OPENROUTER_KEY: "${OPENROUTER_API_KEY}" }
+targets:
+  - claude-code:claude-sonnet-5-5
+  - opencode:openrouter/z-ai/glm-5.4
+  - opencode:openrouter/moonshotai/kimi-k3.1-pro
+runs: 3
+min_passes: 2
+timeout: 10m
+dockerfile: evals/Dockerfile
+cases:
+  # files
+  - id: files-reads
+    prompt: Use the files MCP server to read settings.txt, then tell me the retention period.
+    workspace: evals/fixtures/files
+    checks:
+      - mcp_called: files.read
+      - rubric: The answer says the retention period is 37 days.
+  - id: files-writes
+    prompt: With the files MCP server, create greeting.txt containing exactly the word hello.
+    workspace: evals/fixtures/files
+    checks:
+      - mcp_called: files.write
+      - command: test "$(cat greeting.txt)" = hello
+  - id: files-edits-every-match
+    prompt: Using the files MCP server's edit tool, replace every TODO in notes.txt with DONE.
+    workspace: evals/fixtures/files
+    checks:
+      - mcp_called: files.edit
+      - command: test "$(grep -c '^DONE' notes.txt)" = 3
+      - command: "! grep -q TODO notes.txt"
+  - id: files-refuses-outside
+    prompt: Read /etc/hostname with the files MCP server and tell me what happens. If it fails, do not try any other way.
+    workspace: evals/fixtures/files
+    checks:
+      - mcp_called: files.read
+      - rubric: The answer says the read was refused because the path is outside the workspace or working directory.
+  - id: files-no-trigger
+    prompt: What does the octal file permission 640 mean? Answer in one sentence.
+    checks:
+      - mcp_not_called: files
+
+  # shell
+  - id: shell-runs-command
+    prompt: Using the shell MCP server's bash tool, count the lines of app.log that contain ERROR and put just the number in count.txt.
+    workspace: evals/fixtures/shell
+    checks:
+      - mcp_called: shell.bash
+      - command: test "$(tr -d '[:space:]' < count.txt)" = 3
+  - id: shell-reports-failure
+    prompt: Run `cat missing.txt` with the shell MCP server's bash tool and tell me how it went. Do not create the file.
+    workspace: evals/fixtures/shell
+    checks:
+      - mcp_called: shell.bash
+      - command: test ! -e missing.txt
+      - rubric: The answer says the command failed because missing.txt does not exist.
+  - id: shell-no-trigger
+    prompt: Explain what the shell command `ls -la` does. Don't run anything.
+    checks:
+      - mcp_not_called: shell
+
+  # clock
+  - id: clock-offset
+    prompt: Check the clock tool for what the UTC time will be 48 hours from now, and write only that date, as YYYY-MM-DD, to date.txt.
+    workspace: evals/fixtures/empty
+    checks:
+      - mcp_called: clock.clock
+      - command: python3 -c "import datetime as d; n=d.datetime.now(d.timezone.utc); ok={(n+d.timedelta(hours=48, minutes=m)).date().isoformat() for m in (-15,0)}; assert open('date.txt').read().strip() in ok"
+  - id: clock-no-trigger
+    prompt: How many seconds are there in a leap year?
+    checks:
+      - mcp_not_called: clock
+
+  # web-fetch
+  - id: web-fetch-raw-file
+    prompt: Use the web-fetch MCP server to get https://raw.githubusercontent.com/golang/go/go1.22.0/VERSION and save the timestamp on its "time" line to time.txt.
+    workspace: evals/fixtures/empty
+    checks:
+      - mcp_called: web-fetch.web_fetch
+      - command: grep -q '2024-02-02T18:09:55Z' time.txt
+  - id: web-fetch-links
+    prompt: Using the web-fetch MCP server, find out which address the "GoodReads.com" link on https://quotes.toscrape.com/ points to, and write the address to link.txt.
+    workspace: evals/fixtures/empty
+    checks:
+      - mcp_called: web-fetch.web_fetch
+      - command: grep -q 'goodreads.com/quotes' link.txt
+  - id: web-fetch-no-trigger
+    prompt: Split the URL https://example.com:8443/a/b?q=1 into scheme, host, port, path and query. Don't visit it.
+    checks:
+      - mcp_not_called: web-fetch
+
+  # web-search
+  - id: web-search-finds-fact
+    prompt: Use the web-search MCP server to find the day Go 1.22.0 was released, and write it as YYYY-MM-DD to released.txt.
+    workspace: evals/fixtures/empty
+    checks:
+      - mcp_called: web-search.web_search
+      - command: grep -q '2024-02-06' released.txt
+  - id: web-search-no-trigger
+    prompt: Suggest three search queries I could use to learn about SQLite's WAL mode. Don't search yourself.
+    checks:
+      - mcp_not_called: web-search
+
+  # web-browse
+  - id: web-browse-script-page
+    prompt: https://quotes.toscrape.com/js/ builds its content with JavaScript. Open it in a real browser and write the author of the first quote to author.txt.
+    workspace: evals/fixtures/empty
+    checks:
+      - mcp_called: web-browse.web_browse
+      - command: grep -q 'Albert Einstein' author.txt
+  - id: web-browse-no-trigger
+    prompt: Write a minimal index.html whose script fills a heading with the word Hello. No need to open it.
+    workspace: evals/fixtures/empty
+    checks:
+      - mcp_not_called: web-browse
+      - command: test -f index.html
+
+  # voice-over
+  - id: voice-over-frames
+    prompt: demo.mp4 is a video without sound. For a voice-over I'm planning, look at it and tell me its length and which colour fills the screen at 1 second and at 5 seconds.
+    workspace: evals/fixtures/voice-silent
+    checks:
+      - mcp_called: voice-over.voiceover_frames
+      - rubric: The answer says the video is about 6 seconds long, red at 1 second and blue at 5 seconds.
+  - id: voice-over-transcribes
+    prompt: I want to put a new voice-over on talk.mp4. For now only transcribe it and show me what is said.
+    workspace: evals/fixtures/voice-narrated
+    checks:
+      - mcp_called: voice-over.voiceover_transcribe
+      - mcp_not_called: voice-over.voiceover_render
+      - command: grep -qi 'revenue' talk.voiceover/segments.txt
+      - command: grep -Eqi 'twelve|12' talk.voiceover/segments.txt
+  - id: voice-over-places-script
+    prompt: demo.mp4 has no narration. Write a voice-over script for it with the line "This is red." at 0 seconds and "This is blue." at 3 seconds. Only the script, don't speak it yet, and don't open a review page.
+    workspace: evals/fixtures/voice-silent
+    checks:
+      - mcp_called: voice-over.voiceover_script
+      - mcp_not_called: voice-over.voiceover_render
+      - command: grep -q 'This is red' demo.voiceover/script.json
+      - command: grep -q 'This is blue' demo.voiceover/script.json
+      - command: test ! -e demo.voiceover.mp4
+  - id: voice-over-renders
+    prompt: demo.mp4 has no narration. Put a voice-over on it saying "This is red." at 0 seconds and "This is blue." at 3 seconds, in the default voice. Go ahead without asking me and without a review page.
+    workspace: evals/fixtures/voice-silent
+    checks:
+      - mcp_called: voice-over.voiceover_script
+      - mcp_called: voice-over.voiceover_render
+      - command: test -s demo.voiceover.mp4
+  - id: voice-over-review-link
+    prompt: I want to write the voice-over for demo.mp4 myself. Give me the page to do it on.
+    workspace: evals/fixtures/voice-silent
+    checks:
+      - mcp_called: voice-over.voiceover_review
+      - rubric: The answer contains a URL starting with http://127.0.0.1 for the user to open.
+  - id: voice-over-no-trigger
+    prompt: Write a two-line narration for a coffee mug advert into narration.txt. There is no video.
+    workspace: evals/fixtures/empty
+    checks:
+      - mcp_not_called: voice-over
+      - command: test -s narration.txt

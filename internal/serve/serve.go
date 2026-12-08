@@ -75,7 +75,17 @@ func HostShowsApps(ctx context.Context) bool {
 // not described, is refused: either is a tool a model would be shown and could
 // not call, or could call and was never shown.
 func New(manifest, tools []byte, runs map[string]Run, pages ...Page) (*mcp.Server, error) {
-	var m struct{ Name, Version string }
+	// Instructions are what the server says of itself as a whole when a host
+	// connects. A host that loads tools only when searched shows a model these
+	// and the tools' names.
+	var m struct {
+		Name, Version string
+		Meta          struct {
+			Plugins struct {
+				Instructions string `json:"instructions"`
+			} `json:"io.github.jonaspf.agent-plugins"`
+		} `json:"_meta"`
+	}
 	if err := json.Unmarshal(manifest, &m); err != nil {
 		return nil, fmt.Errorf("manifest.json: %w", err)
 	}
@@ -111,7 +121,8 @@ func New(manifest, tools []byte, runs map[string]Run, pages ...Page) (*mcp.Serve
 			return nil, fmt.Errorf("a tool names the page %s, which is not given", uri)
 		}
 	}
-	s := mcp.NewServer(&mcp.Implementation{Name: m.Name, Version: m.Version}, nil)
+	s := mcp.NewServer(&mcp.Implementation{Name: m.Name, Version: m.Version},
+		&mcp.ServerOptions{Instructions: m.Meta.Plugins.Instructions})
 	for _, p := range pages {
 		html := p.HTML
 		s.AddResource(&mcp.Resource{URI: p.URI, Name: p.URI, MIMEType: AppMIME},
